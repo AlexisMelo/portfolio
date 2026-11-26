@@ -1,12 +1,12 @@
 @use '../../../styles/responsive.scss' as responsive;
 
-// The sticker label on the top left, the tabs on its right, the selected recommendation under them
+// The sticker label on the top left, the wheel on its right, the selected recommendation under them
 :host {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
-    'label tabs'
+    'label wheel'
     'panels panels';
   align-items: center;
   column-gap: 1rem;
@@ -42,73 +42,135 @@
   }
 }
 
-/* Tabs: the drawn head of each author in a disc */
+.wheel {
+  --recommendations-selected-size: 46px;
+  --recommendations-side-size: 34px;
+  --recommendations-wheel-gap: 0.4rem;
+  --recommendations-wheel-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --recommendations-step: calc(
+    (var(--recommendations-selected-size) + var(--recommendations-side-size)) /
+      2 + var(--recommendations-wheel-gap)
+  );
 
-.tabs {
-  grid-area: tabs;
-  display: flex;
-  gap: 0.6rem;
+  grid-area: wheel;
+  position: relative;
+  width: calc(
+    var(--recommendations-selected-size) + 2 *
+      (var(--recommendations-side-size) + var(--recommendations-wheel-gap))
+  );
+  height: var(--recommendations-selected-size);
+
+  @include responsive.responsive('medium') {
+    --recommendations-selected-size: 54px;
+    --recommendations-side-size: 38px;
+  }
 }
 
-// Grey until hovered or selected. The selected one is larger and in mustard, with its head in
-// colour.
-.tab {
-  --recommendations-tab-size: 40px;
+.disc {
+  --recommendations-disc-size: var(--recommendations-side-size);
+  --recommendations-lift: 0px;
 
-  position: relative;
-  width: var(--recommendations-tab-size);
-  height: var(--recommendations-tab-size);
-  padding: 0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--recommendations-disc-size);
+  height: var(--recommendations-disc-size);
   border: var(--grid-item-border);
   border-radius: 50%;
   overflow: hidden;
-  background-color: var(--recommendations-tab-background);
+  background-color: var(--recommendations-disc-background);
   box-shadow: 3px 3px 0 0 var(--grid-item-border-color);
-  cursor: pointer;
+  pointer-events: none;
+  translate: calc(
+      -50% + clamp(-1, var(--recommendations-offset), 1) *
+        var(--recommendations-step) - var(--recommendations-lift)
+    )
+    calc(-50% - var(--recommendations-lift));
   transition:
-    box-shadow 200ms,
-    translate 200ms,
-    scale 200ms,
-    background-color 200ms;
+    translate 350ms var(--recommendations-wheel-easing),
+    width 350ms var(--recommendations-wheel-easing),
+    height 350ms var(--recommendations-wheel-easing),
+    scale 350ms var(--recommendations-wheel-easing),
+    opacity 350ms var(--recommendations-wheel-easing),
+    background-color 350ms,
+    box-shadow 200ms;
 
   img {
     padding: 10%;
     object-fit: contain;
     filter: grayscale(1);
-    transition: filter 200ms;
+    transition: filter 350ms;
   }
 
-  &:hover {
-    translate: -1px -1px;
-    box-shadow: 5px 5px 0 0 var(--grid-item-border-color);
+  &[data-place='previous'],
+  &[data-place='next'] {
+    z-index: 1;
+  }
+
+  &[data-place='selected'] {
+    --recommendations-disc-size: var(--recommendations-selected-size);
+
+    z-index: 2;
+    background-color: var(--recommendations-selected-background);
 
     img {
       filter: none;
     }
+  }
+
+  &[data-place='hidden'] {
+    opacity: 0;
+    scale: 0.4;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: box-shadow 200ms;
+
+    img {
+      transition: none;
+    }
+  }
+}
+
+.turn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: var(--recommendations-side-size);
+  height: var(--recommendations-side-size);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  translate: calc(
+      -50% + var(--recommendations-turn-offset) * var(--recommendations-step)
+    ) -50%;
+
+  &.previous {
+    --recommendations-turn-offset: -1;
+  }
+
+  &.next {
+    --recommendations-turn-offset: 1;
   }
 
   &:focus-visible {
     outline: 2px solid var(--recommendations-focus-color);
     outline-offset: 3px;
   }
+}
 
-  &[aria-selected='true'] {
-    background-color: var(--recommendations-selected-background);
-    scale: 1.15;
-    cursor: default;
+.previous:hover ~ .disc[data-place='previous'],
+.next:hover ~ .disc[data-place='next'] {
+  --recommendations-lift: 1px;
 
-    &:hover {
-      translate: none;
-      box-shadow: 3px 3px 0 0 var(--grid-item-border-color);
-    }
+  box-shadow: 5px 5px 0 0 var(--grid-item-border-color);
 
-    img {
-      filter: none;
-    }
-  }
-
-  @include responsive.responsive('medium') {
-    --recommendations-tab-size: 46px;
+  img {
+    filter: none;
   }
 }
 
@@ -122,35 +184,31 @@
   min-height: 0;
 }
 
-// The author's name, the quote filling the space left, and the link at the bottom right. The
-// selected one comes in from the right; the other ones disappear at once.
 .panel {
   grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
   min-height: 0;
-  border-radius: 4px;
   visibility: hidden;
-  opacity: 0;
-  translate: 12px 0;
 
   &.selected {
     visibility: visible;
-    opacity: 1;
-    translate: none;
-    transition:
-      opacity 250ms ease-out,
-      translate 250ms ease-out;
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--recommendations-focus-color);
-    outline-offset: 4px;
+  .turned &.selected {
+    animation: recommendations-panel-enter 250ms ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+
+@keyframes recommendations-panel-enter {
+  from {
+    opacity: 0;
+    translate: calc(var(--recommendations-direction) * 12px) 0;
   }
 }
 

@@ -37,6 +37,37 @@ interface DisplayedRecommendation {
 }
 
 /**
+ * Where a disc of the wheel stands: in the middle, on one side of it, or hidden behind a side
+ */
+type WheelPlace = 'previous' | 'selected' | 'next' | 'hidden';
+
+/**
+ * A disc of the wheel, showing the head of a recommendation's author
+ */
+interface WheelDisc {
+  /**
+   * Turn of the wheel at which this disc stands in the middle, which keeps the same element for it
+   * while the wheel turns, so that it slides to its new place
+   */
+  turn: number;
+
+  /** Place relative to the middle: 0 in it, -1 and 1 on its sides, -2 and 2 hidden behind them */
+  offset: number;
+
+  /** Where it stands */
+  place: WheelPlace;
+
+  /** Recommendation whose author's head it shows */
+  recommendation: DisplayedRecommendation;
+}
+
+/**
+ * Places of the discs relative to the middle one. The hidden ones at -2 and 2 are already there
+ * when the wheel turns, so that they come out from behind a side instead of popping in.
+ */
+const DISC_OFFSETS = [-2, -1, 0, 1, 2];
+
+/**
  * Drawing displayed for an author who has none
  */
 const DEFAULT_AVATAR = 'photos/empty-avatar.webp';
@@ -47,10 +78,16 @@ const DEFAULT_AVATAR = 'photos/empty-avatar.webp';
 let nextRecommendationsId = 0;
 
 /**
- * Tile showing the LinkedIn recommendations of my ex-colleagues, one at a time: a sticker label on
- * the top left and, next to it, the drawn heads of their authors as tabs (ARIA tabs pattern). The
- * selected recommendation shows its author's name, as much of its text as the tile has room for,
- * and a link to read it in full on LinkedIn.
+ * Index of a list that a turn of the wheel points at, wrapping around both of its ends
+ * @param turn turn of the wheel, negative when it was turned backwards
+ * @param count length of the list, above 0
+ */
+function wrap(turn: number, count: number): number {
+  return ((turn % count) + count) % count;
+}
+
+/**
+ * Tile showing the LinkedIn recommendations of my ex-colleagues
  */
 @Component({
   selector: 'app-recommendations',
@@ -104,24 +141,69 @@ export class RecommendationsComponent extends GridItemDirective {
   );
 
   /**
-   * Index of the displayed recommendation
+   * Number of turns given to the wheel since the first recommendation, negative when it was turned
+   * backwards: it keeps growing past the last recommendation, so that the discs always slide the
+   * way the wheel turns
    */
-  protected readonly selectedIndex = signal(0);
+  private readonly turns = signal(0);
 
   /**
-   * Prefix of the ids of the tabs and panels, which link them to each other
+   * Way the wheel was last turned (1 forwards, -1 backwards), which the selected recommendation
+   * comes in from; 0 until a visitor turns it
+   */
+  protected readonly direction = signal<-1 | 0 | 1>(0);
+
+  /**
+   * Index of the displayed recommendation
+   */
+  protected readonly selectedIndex = computed(() => {
+    const count = this.recommendations().length;
+    return count ? wrap(this.turns(), count) : 0;
+  });
+
+  /**
+   * Discs of the wheel, from left to right. The side ones show up once there are recommendations to
+   * put on them: the next one from 2 recommendations, the previous one from 3, so that a head is
+   * never displayed twice.
+   */
+  protected readonly discs = computed<WheelDisc[]>(() => {
+    const recommendations = this.recommendations();
+    const count = recommendations.length;
+    if (!count) return [];
+
+    const turns = this.turns();
+    return DISC_OFFSETS.map(offset => ({
+      turn: turns + offset,
+      offset,
+      place: this.placeOf(offset, count),
+      recommendation: recommendations[wrap(turns + offset, count)],
+    }));
+  });
+
+  /**
+   * Recommendation on the left side of the wheel, null when there is none
+   */
+  protected readonly previous = computed(() => this.sideRecommendation(-1));
+
+  /**
+   * Recommendation on the right side of the wheel, null when there is none
+   */
+  protected readonly next = computed(() => this.sideRecommendation(1));
+
+  /**
+   * Prefix of the ids of the tile's elements
    */
   private readonly idPrefix = `recommendations-${nextRecommendationsId++}`;
 
   /**
-   * Id of the sticker label, which names the tab list
+   * Id of the sticker label, which names the wheel
    */
   protected readonly labelId = `${this.idPrefix}-label`;
 
   /**
-   * Tabs, to move the focus with the arrow keys
+   * Id of the panels, which the buttons of the wheel change
    */
-  private readonly tabs = viewChildren<ElementRef<HTMLButtonElement>>('tab');
+  protected readonly panelsId = `${this.idPrefix}-panels`;
 
   /**
    * Quotes of the recommendations, whose number of lines follows their height
@@ -146,48 +228,34 @@ export class RecommendationsComponent extends GridItemDirective {
   }
 
   /**
-   * Id of the tab of a recommendation
-   * @param index index of the recommendation
+   * Turns the wheel by one disc, bringing the next or previous head to the middle and displaying
+   * its recommendation
+   * @param direction 1 to bring the next head, -1 the previous one
    */
-  protected tabId(index: number): string {
-    return `${this.idPrefix}-tab-${index}`;
+  protected turn(direction: -1 | 1): void {
+    this.direction.set(direction);
+    this.turns.update(turns => turns + direction);
   }
 
   /**
-   * Id of the panel showing a recommendation
-   * @param index index of the recommendation
+   * Where a disc stands on the wheel
+   * @param offset place of the disc relative to the middle
+   * @param count number of recommendations
    */
-  protected panelId(index: number): string {
-    return `${this.idPrefix}-panel-${index}`;
+  private placeOf(offset: number, count: number): WheelPlace {
+    if (offset === 0) return 'selected';
+    if (offset === 1 && count >= 2) return 'next';
+    if (offset === -1 && count >= 3) return 'previous';
+    return 'hidden';
   }
 
   /**
-   * Displays a recommendation
-   * @param index index of the recommendation
+   * Recommendation on a side of the wheel, null when the disc there is hidden
+   * @param offset -1 for the left side, 1 for the right one
    */
-  protected select(index: number): void {
-    this.selectedIndex.set(index);
-  }
-
-  /**
-   * Moves to the previous or next tab with the left and right arrows (looping), to the first one
-   * with Home and to the last one with End, displaying its recommendation
-   */
-  protected onTabKeydown(event: KeyboardEvent): void {
-    const count = this.recommendations().length;
-    const index = this.selectedIndex();
-    const targets: Record<string, number> = {
-      ArrowLeft: (index - 1 + count) % count,
-      ArrowRight: (index + 1) % count,
-      Home: 0,
-      End: count - 1,
-    };
-    const target = targets[event.key];
-    if (target === undefined) return;
-
-    event.preventDefault();
-    this.select(target);
-    this.tabs()[target]?.nativeElement.focus();
+  private sideRecommendation(offset: -1 | 1): DisplayedRecommendation | null {
+    const disc = this.discs().find(disc => disc.offset === offset);
+    return disc && disc.place !== 'hidden' ? disc.recommendation : null;
   }
 
   /**

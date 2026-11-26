@@ -48,7 +48,9 @@
     "recommendations": {
       "title": "Recommandé par",
       "read": "Lire en entier",
-      "readLabel": "Lire en entier : la recommandation de {{name}} sur LinkedIn"
+      "readLabel": "Lire en entier : la recommandation de {{name}} sur LinkedIn",
+      "previous": "Recommandation précédente : {{name}}",
+      "next": "Recommandation suivante : {{name}}"
     }
   },
   "projectCard": {

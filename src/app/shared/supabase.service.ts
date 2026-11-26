@@ -189,7 +189,7 @@ export class SupabaseService {
 
   /**
    * Gets the LinkedIn recommendations, with their text in every language and their author, the
-   * most recent first
+   * oldest first
    */
   public async getRecommendations(): Promise<Array<Recommendation>> {
     const { data, error } = await this.client
@@ -199,7 +199,7 @@ export class SupabaseService {
         localizedText:translations!text(en, fr),
         coworker(firstname, lastname, avatar_head)`
       )
-      .order('date', { ascending: false, nullsFirst: false })
+      .order('date', { ascending: true, nullsFirst: false })
       .overrideTypes<Array<Recommendation>, { merge: false }>();
 
     if (error) return Promise.reject(error);
