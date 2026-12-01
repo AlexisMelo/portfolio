@@ -10,7 +10,23 @@ h2 {
   line-height: 1.1;
 }
 
-p {
+.text {
+  color: var(--styles-default-paragraph-color);
   font-size: var(--text-sm);
   line-height: 1.6;
+
+  // The list comes through innerHTML, out of reach of the component's scoped styles.
+  ::ng-deep {
+    ul {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4em;
+      margin: 0;
+      padding-left: 1.2em;
+    }
+
+    li {
+      line-height: inherit;
+    }
+  }
 }
